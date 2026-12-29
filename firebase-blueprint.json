@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated educator profile containing isolated account metadata and PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified educator email address."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Educator display name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Educator avatar URL or empty string."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["teacher"],
+          "description": "Fixed non-privileged educator role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoUrl",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AcademicDataset": {
+      "title": "AcademicDataset",
+      "description": "Saved K4-Grade 5 MoEYS Khmer General Curriculum dataset header owned by an educator.",
+      "type": "object",
+      "properties": {
+        "datasetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for the dataset matching document ID."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Display label for the saved dataset."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["google_sheet", "csv_paste", "sample"],
+          "description": "Origin of the student performance dataset."
+        },
+        "spreadsheetId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Google Spreadsheet ID when linked to Google Sheets, or empty string."
+        },
+        "sheetTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Google Sheet tab title when linked to Google Sheets, or empty string."
+        },
+        "studentCount": {
+          "type": "integer",
+          "description": "Total number of student records stored in this dataset."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"],
+          "description": "Lifecycle status of the dataset."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when dataset was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when dataset was last updated."
+        }
+      },
+      "required": [
+        "datasetId",
+        "ownerUid",
+        "title",
+        "sourceType",
+        "spreadsheetId",
+        "sheetTitle",
+        "studentCount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentRecordDoc": {
+      "title": "StudentRecordDoc",
+      "description": "Longitudinal MoEYS Khmer General Curriculum performance record for one K4-Grade 5 student within a dataset.",
+      "type": "object",
+      "properties": {
+        "studentDocId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firestore document ID for this student record."
+        },
+        "datasetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent AcademicDataset ID."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "School SIS student code."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Student full name."
+        },
+        "grade": {
+          "type": "string",
+          "enum": [
+            "K4",
+            "K5",
+            "Grade 1",
+            "Grade 2",
+            "Grade 3",
+            "Grade 4",
+            "Grade 5"
+          ],
+          "description": "Grade level from K4 to Grade 5."
+        },
+        "classroom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Homeroom or teacher identifier."
+        },
+        "records": {
+          "type": "array",
+          "description": "Bounded list (1 to 12) of reporting term scores for Khmer Language, Mathematics, Science, Social Studies, and Attendance."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student record was last updated."
+        }
+      },
+      "required": [
+        "studentDocId",
+        "datasetId",
+        "ownerUid",
+        "studentId",
+        "name",
+        "grade",
+        "classroom",
+        "records",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private educator profile document containing PII, restricted strictly to the owning verified user."
+    },
+    "/users/{userId}/datasets/{datasetId}": {
+      "schema": {
+        "$ref": "#/entities/AcademicDataset"
+      },
+      "description": "Educator-owned academic dataset metadata documents."
+    },
+    "/users/{userId}/datasets/{datasetId}/students/{studentDocId}": {
+      "schema": {
+        "$ref": "#/entities/StudentRecordDoc"
+      },
+      "description": "Student longitudinal term records belonging to a parent AcademicDataset."
+    }
+  }
+}

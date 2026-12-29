@@ -1,0 +1,6 @@
+{
+  "name": "Canopy K–5 Analytics",
+  "description": "Interactive academic performance analytics dashboard for K4 to Grade 5 students powered by Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

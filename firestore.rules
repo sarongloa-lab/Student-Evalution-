@@ -1,0 +1,256 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // =========================================================================
+    // Global Helpers
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints
+    // =========================================================================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoUrl', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.photoUrl is string && data.photoUrl.size() <= 512
+        && data.role == 'teacher'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicDataset(data, userId, datasetId) {
+      return data.keys().hasAll([
+        'datasetId', 'ownerUid', 'title', 'sourceType',
+        'spreadsheetId', 'sheetTitle', 'studentCount',
+        'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'datasetId', 'ownerUid', 'title', 'sourceType',
+        'spreadsheetId', 'sheetTitle', 'studentCount',
+        'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.datasetId)
+      && data.datasetId == datasetId
+      && isValidId(data.ownerUid)
+      && data.ownerUid == userId
+      && data.ownerUid == request.auth.uid
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+      && data.sourceType in ['google_sheet', 'csv_paste', 'sample']
+      && data.spreadsheetId is string && data.spreadsheetId.size() <= 128
+      && data.sheetTitle is string && data.sheetTitle.size() <= 120
+      && data.studentCount is int && data.studentCount >= 1 && data.studentCount <= 2000
+      && data.status in ['active', 'archived']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidTermRecordMap(rec) {
+      return rec is map
+        && rec.keys().hasAll(['term', 'termOrder', 'khmer', 'math', 'science', 'socialStudies', 'attendance'])
+        && rec.keys().hasOnly(['term', 'termOrder', 'khmer', 'math', 'science', 'socialStudies', 'attendance'])
+        && rec.term is string && rec.term.size() >= 1 && rec.term.size() <= 64
+        && rec.termOrder is number && rec.termOrder >= 0 && rec.termOrder <= 999999
+        && (rec.khmer == null || (rec.khmer is number && rec.khmer >= 0 && rec.khmer <= 100))
+        && (rec.math == null || (rec.math is number && rec.math >= 0 && rec.math <= 100))
+        && (rec.science == null || (rec.science is number && rec.science >= 0 && rec.science <= 100))
+        && (rec.socialStudies == null || (rec.socialStudies is number && rec.socialStudies >= 0 && rec.socialStudies <= 100))
+        && (rec.attendance == null || (rec.attendance is number && rec.attendance >= 0 && rec.attendance <= 100));
+    }
+
+    function isValidStudentRecord(data, userId, datasetId, studentDocId) {
+      return data.keys().hasAll([
+        'studentDocId', 'datasetId', 'ownerUid',
+        'studentId', 'name', 'grade', 'classroom',
+        'records', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'studentDocId', 'datasetId', 'ownerUid',
+        'studentId', 'name', 'grade', 'classroom',
+        'records', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.studentDocId)
+      && data.studentDocId == studentDocId
+      && isValidId(data.datasetId)
+      && data.datasetId == datasetId
+      && isValidId(data.ownerUid)
+      && data.ownerUid == userId
+      && data.ownerUid == request.auth.uid
+      && data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 64
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+      && data.grade in ['K4', 'K5', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5']
+      && data.classroom is string && data.classroom.size() >= 1 && data.classroom.size() <= 120
+      && data.records is list
+      && data.records.size() >= 1 && data.records.size() <= 12
+      && isValidTermRecordMap(data.records[0])
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Default-Deny Safety Net (Must be first rule block)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // /users/{userId} — Isolated PII & Educator Profile
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if false;
+
+      // =======================================================================
+      // /users/{userId}/datasets/{datasetId} — Academic Datasets
+      // =======================================================================
+      match /datasets/{datasetId} {
+        allow get: if isValidId(userId)
+          && isValidId(datasetId)
+          && isOwner(userId)
+          && (resource == null || existing().ownerUid == request.auth.uid);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerUid == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(datasetId)
+          && isValidAcademicDataset(incoming(), userId, datasetId)
+          && incoming().status == 'active'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(datasetId)
+          && isValidAcademicDataset(incoming(), userId, datasetId)
+          && existing().ownerUid == request.auth.uid
+          && existing().status != 'archived'
+          && incoming().datasetId == existing().datasetId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Rename dataset title
+            (incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])) ||
+            // Action 2: Sync / overwrite dataset snapshot metadata
+            (incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sourceType', 'spreadsheetId', 'sheetTitle', 'studentCount', 'updatedAt'])) ||
+            // Action 3: Archive dataset (terminal state lock)
+            (incoming().status == 'archived'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(datasetId)
+          && existing().ownerUid == request.auth.uid;
+
+        // =====================================================================
+        // /users/{userId}/datasets/{datasetId}/students/{studentDocId}
+        // =====================================================================
+        match /students/{studentDocId} {
+          allow get: if isValidId(userId)
+            && isValidId(datasetId)
+            && isValidId(studentDocId)
+            && isOwner(userId)
+            && (resource == null || (
+              existing().ownerUid == request.auth.uid
+              && exists(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId))
+              && get(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId)).data.ownerUid == request.auth.uid
+            ));
+
+          allow list: if isValidId(userId)
+            && isValidId(datasetId)
+            && isOwner(userId)
+            && existing().ownerUid == request.auth.uid;
+
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(datasetId)
+            && isValidId(studentDocId)
+            && isValidStudentRecord(incoming(), userId, datasetId, studentDocId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId)).data.ownerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId)).data.status == 'active';
+
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(datasetId)
+            && isValidId(studentDocId)
+            && isValidStudentRecord(incoming(), userId, datasetId, studentDocId)
+            && existing().ownerUid == request.auth.uid
+            && incoming().studentDocId == existing().studentDocId
+            && incoming().datasetId == existing().datasetId
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentId', 'name', 'grade', 'classroom', 'records', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId))
+            && get(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId)).data.ownerUid == request.auth.uid
+            && get(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId)).data.status == 'active';
+
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(datasetId)
+            && isValidId(studentDocId)
+            && existing().ownerUid == request.auth.uid
+            && exists(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId))
+            && get(/databases/$(database)/documents/users/$(userId)/datasets/$(datasetId)).data.ownerUid == request.auth.uid;
+        }
+      }
+    }
+  }
+}
